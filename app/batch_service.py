@@ -13,8 +13,8 @@ from app.hospital_api import HospitalApiClient, HospitalApiError
 from app.models import BatchResult, Hospital, HospitalResult
 
 
-async def process_batch(hospitals: list[Hospital], client: HospitalApiClient, max_parallel: int = 5) -> BatchResult:
-    batch_id = str(uuid.uuid4())
+async def process_batch(hospitals: list[Hospital], client: HospitalApiClient, max_parallel: int = 5, batch_id: str | None = None) -> BatchResult:
+    batch_id = batch_id or str(uuid.uuid4())
     started = time.perf_counter()
     limit = asyncio.Semaphore(max_parallel)  # at most `max_parallel` upstream calls at once
 
@@ -32,13 +32,7 @@ async def process_batch(hospitals: list[Hospital], client: HospitalApiClient, ma
 
     error = f"{failed} hospital(s) could not be created" if failed else None
     if not error:
-        try:
-            await client.activate_batch(batch_id)
-        except HospitalApiError as exc:
-            error = f"Activation failed: {exc}"
-
-    if not error:
-        status, created_status = "completed", "created_and_activated"
+        status, created_status = "completed", "created"
     else:
         try:
             await client.delete_batch(batch_id)
@@ -58,7 +52,7 @@ async def process_batch(hospitals: list[Hospital], client: HospitalApiClient, ma
         processed_hospitals=len(results) - failed,
         failed_hospitals=failed,
         processing_time_seconds=round(time.perf_counter() - started, 2),
-        batch_activated=status == "completed",
+        batch_activated=False,
         error=error,
         hospitals=results,
     )
